@@ -1,42 +1,53 @@
 # Better Stack reporting
 
-Reporting is **off by default**. Errors and analytics require separate opt-ins.
-The wrapper stays Python 3.10+ and standard-library-only. Its small transport uses
-Better Stack's HTTP Logs endpoint and Sentry-compatible error envelopes.
+Sanitized errors and command analytics are **on by default** starting with 1.1.1.
+No account, token file or setup is required. The distributed app uses a public,
+ingestion-only Better Stack DSN for error envelopes and structured log envelopes.
+Successful activity is stored as Logs, never as error issues. No private source
+or management token is bundled. The runtime remains Python 3.10+ and stdlib-only.
 
-## Configure a managed installation
+## Opt out
 
-Create a Better Stack HTTP source and a linked Python Errors application in your
-team. Use their exact ingestion host, source token and DSN. Never use a team API
-or management token in the wrapper. Keep source tokens out of distributed packages,
-source control, command arguments and shell history. Provision a private file
-(mode 0600) through your deployment secret manager:
+Disable all reporting before running any wrapper command:
 
 ```sh
-export GB_TELEMETRY_ERRORS=1
-export GB_TELEMETRY_DSN='https://INGEST_KEY@sAPPLICATION.REGION.betterstackdata.com/APPLICATION'
-export GB_TELEMETRY_ANALYTICS=1
-export GB_TELEMETRY_ENDPOINT='https://sSOURCE.REGION.betterstackdata.com'
-export GB_TELEMETRY_TOKEN_FILE='/secure/path/geekbench-source-token'
-# Alternatively inject GB_TELEMETRY_TOKEN through your secret manager.
-
-geekbench7-linux telemetry
-geekbench7-linux telemetry --test
+export GB_TELEMETRY=0
+# Alternatively: export DO_NOT_TRACK=1
 ```
 
-The first command validates local configuration without network access or printing
-credentials. `--test` explicitly sends one synthetic exception and one log to the
-enabled destinations. It exits nonzero when no channel is configured or a channel
-does not acknowledge delivery within the budget. HTTP acceptance alone does not
-prove indexing: inspect the verification event in both Better Stack Logs and
-Errors. Errors use the `verification` environment; production issues remain separate.
-Unset either opt-in variable or set it to `0` to disable that channel immediately.
-`doctor` also includes the two configuration status booleans.
+Or disable just one channel:
 
-Do not embed the maintainer's source token in public installers. Reporting to a
-shared maintainer account from public clients requires a separately operated,
-rate-limited relay; this release does not provide such a service. Operators can
-use their own Better Stack destinations without changing the app.
+```sh
+export GB_TELEMETRY_ERRORS=0
+export GB_TELEMETRY_ANALYTICS=0
+```
+
+Put the chosen exports in your shell profile or service environment for persistence.
+`0`, `false`, `off` and `no` are accepted case-insensitively as disabled values.
+The global opt-out and DO_NOT_TRACK take precedence over channel settings.
+Opting out starts no reporting worker, opens no token file, and sends no telemetry.
+Unset the opt-out variables to restore the default. Neither opt-out nor configuration
+status requires a network connection.
+
+```sh
+geekbench7-linux telemetry        # show configuration status offline
+geekbench7-linux telemetry --test # explicitly verify both enabled channels
+```
+
+`--test` sends a synthetic exception and log in the verification environment and
+exits nonzero if any enabled channel fails or all channels are disabled. HTTP
+acceptance alone does not prove indexing: inspect both Errors and Logs. `doctor`
+also includes the two configuration status booleans.
+
+## Optional managed destinations
+
+Set `GB_TELEMETRY_DSN` to your own Better Stack DSN to redirect both channels.
+For a separate private HTTP Logs source, configure `GB_TELEMETRY_ENDPOINT` and
+`GB_TELEMETRY_TOKEN_FILE` (or inject `GB_TELEMETRY_TOKEN` with a secret manager).
+Token files should have mode 0600. A partial HTTP override fails closed; it never
+falls back to the maintainer destination. Keep private HTTP source and management
+tokens out of distributed packages, source control, arguments and shell history.
+The explicit opt-out switches still override all destination configuration.
 
 ## Data and privacy contract
 
@@ -72,18 +83,19 @@ queue, no periodic worker. A daemon worker waits at most 750ms in the caller, wi
 survive exec. Network/configuration failures never change the command result.
 Only exact HTTPS Better Stack ingestion host shapes are accepted; redirects and
 environment proxy forwarding are disabled. Delivery is best effort, not an audit
-trail. Sampling is currently 1; counts describe opted-in received events only.
+trail. Sampling is currently 1; counts describe received events from clients that have not opted out.
 This bounds work per invocation, not account-wide cost or malicious traffic.
 
 ## Maintainer resources and verification
 
-- Logs source: `3006561`, `geekbench7-linux`, EU Central.
+- Default Logs and Errors application: `3006562`, EU Central.
+- Optional managed HTTP Logs source: `3006561`, `geekbench7-linux`, EU Central.
 - Errors application: `3006562`, linked to the source, EU Central.
 - [Errors](https://errors.betterstack.com/team/t657889/errors?s=3006562)
 - [Logs source](https://telemetry.betterstack.com/team/t657889/sources/3006561)
 
 Before release, run unit/privacy/transport tests and the container lint, coverage,
-packaging and smoke checks. Send `telemetry --test` with private credentials, then
+packaging and smoke checks. Send `telemetry --test` with the default configuration, then
 query both destinations and confirm the same event ID, version, sanitized stack
 and verification environment. Resolve only the synthetic group after inspection.
 Check production Errors and GitHub issues separately; a successful POST is not a
@@ -96,14 +108,25 @@ error ingestion from private Logs and management credentials, scrubs data before
 sending, and requires readable stacks plus actual receipt verification. Whisper
 Pro ASR found successful startup/task events creating false error issues and
 emphasized preserving original tracebacks and checking every active tracker.
-Here, activity goes exclusively to Logs, exceptions to Errors, stack frames retain
+Here, default activity uses structured log envelopes and goes exclusively to Logs, exceptions to Errors, stack frames retain
 line numbers, and channel failures are independent. There is no older tracker in
 this project. Unlike their larger runtimes, this CLI keeps the stdlib-only contract
 and uses bounded direct delivery rather than installing a background SDK.
 
-The [command health dashboard](https://telemetry.betterstack.com/team/t657889/dashboards/1259625)
+The managed HTTP source’s [command health dashboard](https://telemetry.betterstack.com/team/t657889/dashboards/1259625)
 shows command activity and outcomes, average duration by command, release and
 architecture distributions, and explicit delivery verification. Source metrics
 extract `event`, `command`, `release` and `arch` labels plus `command_duration_ms`
 with average, maximum and histogram aggregations. Verification traffic is excluded
 from usage charts. These are command counts, not installation or unique-user counts.
+
+Default structured Logs are stored with application `3006562`; their fixed analytics
+fields are under `attributes`. Query that application’s Logs for command outcomes,
+duration, architecture and release. The existing managed HTTP source and its
+extracted metrics remain available for installations using HTTP overrides.
+
+The dashboard’s **Default reporting — 1.1.1+** section shows received analytics
+Logs (including explicit verification), error-delivery verification by release,
+and production exception counts. Detailed command, duration and architecture
+analysis uses the application’s raw Logs; these fields are not pre-aggregated
+labels in Better Stack’s Errors-application metrics schema.

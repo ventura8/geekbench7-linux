@@ -1,3 +1,11 @@
+geekbench7-linux (1.1.1) unstable; urgency=medium
+
+  * Enable sanitized Better Stack errors and analytics by default.
+  * Add global and independent channel opt-outs, including DO_NOT_TRACK.
+  * Send default analytics through the public ingestion-only DSN.
+
+ -- Sergiu Alexandrescu <alexandrescu.sergiu@gmail.com>  Mon, 21 Dec 2026 23:00:00 +0200
+
 geekbench7-linux (1.1.0) unstable; urgency=medium
 
   * Add opt-in Better Stack errors and command analytics with sanitized stacks.

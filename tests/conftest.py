@@ -24,6 +24,12 @@ def pytest_configure(config: pytest.Config) -> None:
     real_tier.enforce()
 
 
+@pytest.fixture(autouse=True)
+def no_production_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ordinary unit tests and their subprocesses must not send real telemetry."""
+    monkeypatch.setenv("GB_TELEMETRY", "0")
+
+
 @pytest.fixture
 def xdg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Isolate all XDG directories under tmp_path."""
