@@ -216,10 +216,11 @@ See [AGENTS.md](AGENTS.md), [docs/CREDITS.md](docs/CREDITS.md),
 
 MIT for the wrapper. Geekbench remains proprietary to Primate Labs.
 
-## Optional error reporting and analytics
+## Error reporting and analytics
 
-Better Stack reporting is disabled by default. Managed installations can opt into
-sanitized wrapper errors and command analytics independently. License arguments,
+Better Stack sanitized error reporting and command analytics are **on by default**,
+with no setup required. Set `GB_TELEMETRY=0` or `DO_NOT_TRACK=1` to disable both.
+Use `GB_TELEMETRY_ERRORS=0` or `GB_TELEMETRY_ANALYTICS=0` to disable one channel. License arguments,
 benchmark output, personal paths and exception messages are never sent.
 `geekbench7-linux telemetry` shows local configuration status; `telemetry --test`
 explicitly verifies delivery. See [configuration and privacy](https://github.com/ventura8/geekbench7-linux/blob/main/docs/OBSERVABILITY.md).

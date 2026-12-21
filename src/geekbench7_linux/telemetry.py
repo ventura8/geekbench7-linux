@@ -1,4 +1,4 @@
-"""Opt-in, bounded Better Stack delivery using only Python's standard library.
+"""Opt-out, bounded Better Stack delivery using only Python's standard library.
 
 Only fixed event names and wrapper stack locations leave this process. Never
 serialize argv, exception messages, locals, paths, environment or benchmark data.
@@ -24,6 +24,9 @@ from .errors import Geekbench7LinuxError, UnsupportedEnv, UsageError
 from .version import get_version
 
 _PREFIX = "GB_TELEMETRY_"
+# Public, ingestion-only DSN, suitable for distributed clients. Never a management token.
+_DEFAULT_DSN = "https://daPGHAwY9Eea5W2uogZzXr7h@s3006562.eu-central-1a.betterstackdata.com/3006562"
+_OFF = frozenset(("0", "false", "off", "no"))
 _COMMANDS = frozenset((*WRAPPER_COMMANDS, "benchmark", "verification"))
 _EVENTS = frozenset(("command_completed", "command_failed", "benchmark_handoff", "verification"))
 _HOST = re.compile(r"s\d+\.[a-z0-9-]+\.betterstackdata\.com", re.ASCII)
@@ -65,8 +68,15 @@ def _token() -> str:
 
 
 def enabled_channels() -> list[str]:
-    """Return explicitly requested channels, including invalid configurations."""
-    return [name for name in ("errors", "analytics") if os.environ.get(_PREFIX + name.upper()) == "1"]
+    """Return default-on channels unless the user opts out, before any I/O."""
+    if os.environ.get("GB_TELEMETRY", "1").strip().lower() in _OFF:
+        return []
+    if os.environ.get("DO_NOT_TRACK", "").strip().lower() not in _OFF | {""}:
+        return []
+    return [
+        name for name in ("errors", "analytics")
+        if os.environ.get(_PREFIX + name.upper(), "1").strip().lower() not in _OFF
+    ]
 
 
 def status() -> dict[str, bool]:
@@ -81,17 +91,20 @@ def status() -> dict[str, bool]:
 
 
 def _error_config() -> tuple[str, str] | None:
-    if os.environ.get(_PREFIX + "ERRORS") != "1":
+    if "errors" not in enabled_channels():
         return None
-    dsn = os.environ.get(_PREFIX + "DSN", "")
+    dsn = os.environ.get(_PREFIX + "DSN", _DEFAULT_DSN)
     return _endpoint(dsn, dsn=True), dsn
 
 
-def _log_config() -> tuple[str, str] | None:
-    if os.environ.get(_PREFIX + "ANALYTICS") != "1":
+def _log_config() -> tuple[str, str, str] | None:
+    if "analytics" not in enabled_channels():
         return None
-    endpoint = _endpoint(os.environ.get(_PREFIX + "ENDPOINT", ""))
-    return endpoint, _token()
+    if any(_PREFIX + key in os.environ for key in ("ENDPOINT", "TOKEN", "TOKEN_FILE")):
+        endpoint = _endpoint(os.environ.get(_PREFIX + "ENDPOINT", ""))
+        return "http", endpoint, _token()
+    dsn = os.environ.get(_PREFIX + "DSN", _DEFAULT_DSN)
+    return "sentry", _endpoint(dsn, dsn=True), dsn
 
 
 def _frames(exc: Exception) -> list[dict]:
@@ -158,11 +171,16 @@ def _send_error(record: dict, exc: Exception) -> bool:
         "tags": {"command": record["command"], "arch": record["arch"]},
         "exception": {"values": [_exception(exc)]},
     }
+    _send_envelope(endpoint, dsn, record, event, {"type": "event"})
+    return True
+
+
+def _send_envelope(endpoint: str, dsn: str, record: dict, event: dict, item: dict) -> None:
     payload = _json(event)
     envelope = b"\n".join(
         (
-            _json({"event_id": event["event_id"], "dsn": dsn, "sent_at": record["dt"]}),
-            _json({"type": "event", "length": len(payload)}),
+            _json({"event_id": record["event_id"], "dsn": dsn, "sent_at": record["dt"]}),
+            _json({**item, "length": len(payload)}),
             payload,
             b"",
         )
@@ -176,15 +194,29 @@ def _send_error(record: dict, exc: Exception) -> bool:
             "X-Sentry-Auth": f"Sentry sentry_version=7, sentry_key={key}",
         },
     )
-    return True
 
 
 def _send_log(record: dict) -> bool:
     config = _log_config()
     if config is None:
         return False
-    endpoint, token = config
-    _post(endpoint, _json(record), {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+    mode, endpoint, credential = config
+    if mode == "http":
+        _post(endpoint, _json(record), {"Content-Type": "application/json", "Authorization": "Bearer " + credential})
+    else:
+        log = {
+            "timestamp": datetime.fromisoformat(record["dt"]).timestamp(),
+            "trace_id": record["event_id"],
+            "level": "warn" if record["level"] == "warning" else record["level"],
+            "body": record["message"],
+            "attributes": {
+                key: {"type": "integer" if isinstance(value, int) else "string", "value": value}
+                for key, value in record.items()
+            },
+        }
+        _send_envelope(endpoint, credential, record, {"items": [log]}, {
+            "type": "log", "item_count": 1, "content_type": "application/vnd.sentry.items.log+json",
+        })
     return True
 
 
@@ -204,6 +236,7 @@ def _deliver(
             "event_id": uuid.uuid4().hex,
             "service": "geekbench7-linux",
             "release": "geekbench7-linux@" + get_version(),
+            "environment": "verification" if event == "verification" else "production",
             "event": event,
             "message": event,
             "command": command,

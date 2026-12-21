@@ -62,11 +62,10 @@ https://www.geekbench.com/
 .br
 https://github.com/ventura8/geekbench7-linux
 
-.SH OPTIONAL TELEMETRY
-Reporting is disabled by default. Set GB_TELEMETRY_ERRORS=1 with
-GB_TELEMETRY_DSN to enable sanitized errors. Set GB_TELEMETRY_ANALYTICS=1
-with GB_TELEMETRY_ENDPOINT and GB_TELEMETRY_TOKEN_FILE for command analytics.
-The telemetry command reports configuration without network access.
-The telemetry --test command explicitly sends synthetic verification events.
-See https://github.com/ventura8/geekbench7-linux/blob/main/docs/OBSERVABILITY.md
-for the privacy contract and deployment setup.
+.SH TELEMETRY
+Sanitized errors and command analytics are enabled by default, with no setup required.
+Set GB_TELEMETRY=0 or DO_NOT_TRACK=1 to disable all reporting before any network access.
+Set GB_TELEMETRY_ERRORS=0 or GB_TELEMETRY_ANALYTICS=0 to disable one channel.
+The telemetry command shows status offline; telemetry --test verifies delivery.
+No license arguments, exception messages, personal paths or benchmark output are sent.
+See https://github.com/ventura8/geekbench7-linux/blob/main/docs/OBSERVABILITY.md.

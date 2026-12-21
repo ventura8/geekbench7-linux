@@ -14,7 +14,9 @@ ENDPOINT = "https://s124.eu-central-1a.betterstackdata.com"
 
 
 @pytest.fixture(autouse=True)
-def isolated(monkeypatch):
+def isolated(monkeypatch, no_production_telemetry):
+    monkeypatch.delenv("GB_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
     for key in ("ERRORS", "DSN", "ANALYTICS", "ENDPOINT", "TOKEN", "TOKEN_FILE"):
         monkeypatch.delenv("GB_TELEMETRY_" + key, raising=False)
 
@@ -30,11 +32,56 @@ def enable(monkeypatch):
         monkeypatch.setenv("GB_TELEMETRY_" + key, value)
 
 
-def test_default_no_thread_or_network():
+def test_default_reports_both_channels_without_configuration():
+    assert telemetry.status() == {"errors_enabled": True, "analytics_enabled": True}
+    with patch.object(telemetry, "_post") as post:
+        assert all(telemetry.emit("verification", "verification", exc=RuntimeError()).values())
+    assert post.call_count == 2
+    error, log = [call.args[1].splitlines() for call in post.call_args_list]
+    assert json.loads(error[1])["type"] == "event"
+    assert json.loads(log[1])["type"] == "log"
+    item = json.loads(log[2])["items"][0]
+    assert item["attributes"]["event"]["value"] == "verification"
+    assert item["trace_id"] == json.loads(error[2])["event_id"]
+    assert all("Authorization" not in call.args[2] for call in post.call_args_list)
+
+
+@pytest.mark.parametrize("setting,value", [("GB_TELEMETRY", "0"), ("GB_TELEMETRY", "false"),
+                                         ("GB_TELEMETRY", "OFF"), ("DO_NOT_TRACK", "1")])
+def test_opt_out_no_thread_or_network(monkeypatch, setting, value):
+    monkeypatch.setenv(setting, value)
+    monkeypatch.setenv("GB_TELEMETRY_ERRORS", "1")
+    monkeypatch.setenv("GB_TELEMETRY_ANALYTICS", "1")
+    monkeypatch.setenv("GB_TELEMETRY_TOKEN_FILE", "/must-not-open")
     with patch.object(telemetry.threading, "Thread", side_effect=AssertionError) as thread:
         assert telemetry.emit("command_completed", "about") == {"errors": False, "analytics": False}
         thread.assert_not_called()
     assert telemetry.status() == {"errors_enabled": False, "analytics_enabled": False}
+
+
+def test_default_log_warning_and_independent_opt_out(monkeypatch):
+    monkeypatch.setenv("GB_TELEMETRY_ERRORS", "0")
+    with patch.object(telemetry, "_post") as post:
+        result = telemetry.emit("command_failed", "setup", exc=UsageError("private"), exit_code=2)
+    assert result == {"errors": False, "analytics": True}
+    assert post.call_count == 1
+    log = json.loads(post.call_args.args[1].splitlines()[2])["items"][0]
+    assert log["level"] == "warn"
+    assert log["attributes"]["exit_code"] == {"type": "integer", "value": 2}
+    assert b"private" not in post.call_args.args[1]
+
+
+def test_partial_http_override_never_falls_back(monkeypatch):
+    monkeypatch.setenv("GB_TELEMETRY_TOKEN", "test-source-token")
+    with patch.object(telemetry, "_post") as post:
+        assert not telemetry.emit("command_completed", "about")["analytics"]
+    post.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["", "0", "false"])
+def test_false_do_not_track_preserves_defaults(monkeypatch, value):
+    monkeypatch.setenv("DO_NOT_TRACK", value)
+    assert telemetry.enabled_channels() == ["errors", "analytics"]
 
 
 @pytest.mark.parametrize(
@@ -181,7 +228,8 @@ def test_cli_status_offline_and_test_verification(monkeypatch, capsys):
     assert "test-source-token" not in capsys.readouterr().out
 
 
-def test_cli_verification_disabled_returns_failure():
+def test_cli_verification_disabled_returns_failure(monkeypatch):
+    monkeypatch.setenv("GB_TELEMETRY", "0")
     assert cli.main(["--allow-root", "telemetry", "--test"]) == 1
 
 
@@ -261,7 +309,7 @@ def test_interrupt_is_not_reported(monkeypatch):
 
 
 @pytest.mark.parametrize("invalid", ["DSN", "ENDPOINT", "TOKEN_FILE"])
-def test_cli_verification_requires_every_opted_in_channel(monkeypatch, invalid):
+def test_cli_verification_requires_every_enabled_channel(monkeypatch, invalid):
     enable(monkeypatch)
     monkeypatch.setenv("GB_TELEMETRY_" + invalid, "invalid")
     with patch.object(telemetry, "_post") as post:
