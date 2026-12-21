@@ -31,8 +31,9 @@ def enable(monkeypatch):
 
 
 def test_default_no_thread_or_network():
-    with patch.object(telemetry.threading, "Thread", side_effect=AssertionError):
+    with patch.object(telemetry.threading, "Thread", side_effect=AssertionError) as thread:
         assert telemetry.emit("command_completed", "about") == {"errors": False, "analytics": False}
+        thread.assert_not_called()
     assert telemetry.status() == {"errors_enabled": False, "analytics_enabled": False}
 
 
@@ -257,3 +258,12 @@ def test_interrupt_is_not_reported(monkeypatch):
         with pytest.raises(KeyboardInterrupt):
             telemetry.observe("setup", interrupt)
     post.assert_not_called()
+
+
+@pytest.mark.parametrize("invalid", ["DSN", "ENDPOINT", "TOKEN_FILE"])
+def test_cli_verification_requires_every_opted_in_channel(monkeypatch, invalid):
+    enable(monkeypatch)
+    monkeypatch.setenv("GB_TELEMETRY_" + invalid, "invalid")
+    with patch.object(telemetry, "_post") as post:
+        assert cli.main(["--allow-root", "telemetry", "--test"]) == 1
+    assert post.call_count == 1

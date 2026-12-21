@@ -64,6 +64,11 @@ def _token() -> str:
     return value
 
 
+def enabled_channels() -> list[str]:
+    """Return explicitly requested channels, including invalid configurations."""
+    return [name for name in ("errors", "analytics") if os.environ.get(_PREFIX + name.upper()) == "1"]
+
+
 def status() -> dict[str, bool]:
     """Show configuration validity without revealing credentials or sending data."""
     result = {"errors_enabled": False, "analytics_enabled": False}
@@ -233,7 +238,7 @@ def emit(
     result = {"errors": False, "analytics": False}
     if event not in _EVENTS or command not in _COMMANDS:
         return result
-    if not any(os.environ.get(_PREFIX + flag) == "1" for flag in ("ERRORS", "ANALYTICS")):
+    if not enabled_channels():
         return result
 
     try:

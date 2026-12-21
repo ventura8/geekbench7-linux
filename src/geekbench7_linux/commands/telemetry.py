@@ -27,5 +27,5 @@ def run(ctx: AppContext) -> int:
     except RuntimeError as exc:
         delivered = telemetry.emit("verification", "verification", exc=exc)
     print(json.dumps({"configured": configured, "accepted": delivered}, sort_keys=True))
-    enabled = [key for key in delivered if configured[key + "_enabled"]]
+    enabled = telemetry.enabled_channels()
     return 0 if enabled and all(delivered[key] for key in enabled) else 1

@@ -222,4 +222,4 @@ Better Stack reporting is disabled by default. Managed installations can opt int
 sanitized wrapper errors and command analytics independently. License arguments,
 benchmark output, personal paths and exception messages are never sent.
 `geekbench7-linux telemetry` shows local configuration status; `telemetry --test`
-explicitly verifies delivery. See [configuration and privacy](docs/OBSERVABILITY.md).
+explicitly verifies delivery. See [configuration and privacy](https://github.com/ventura8/geekbench7-linux/blob/main/docs/OBSERVABILITY.md).
