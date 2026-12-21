@@ -1,4 +1,4 @@
-"""Inspect opt-in reporting or explicitly send a synthetic verification event."""
+"""Inspect reporting status or explicitly send a synthetic verification event."""
 
 from __future__ import annotations
 
