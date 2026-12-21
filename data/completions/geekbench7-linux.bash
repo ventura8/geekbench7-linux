@@ -4,7 +4,7 @@ _geekbench7_linux() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   if [[ ${COMP_CWORD} -eq 1 ]]; then
-    COMPREPLY=($(compgen -W "setup update doctor about uninstall desktop version -h --help -V --version" -- "${cur}"))
+    COMPREPLY=($(compgen -W "setup update doctor about uninstall desktop version telemetry -h --help -V --version" -- "${cur}"))
     return 0
   fi
   case "${COMP_WORDS[1]}" in
@@ -30,7 +30,7 @@ _geekbench7() {
   fi
   if [[ "${COMP_WORDS[1]}" == "wrapper" ]]; then
     if [[ ${COMP_CWORD} -eq 2 ]]; then
-      COMPREPLY=($(compgen -W "setup update doctor about uninstall desktop version" -- "${cur}"))
+      COMPREPLY=($(compgen -W "setup update doctor about uninstall desktop version telemetry" -- "${cur}"))
       return 0
     fi
     case "${COMP_WORDS[2]}" in

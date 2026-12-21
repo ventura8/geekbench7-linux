@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 
+from .. import telemetry
 from ..context import AppContext
 from ..errors import NotInstalled
 from ..install import find_geekbench_binary, setup_geekbench
@@ -27,6 +28,7 @@ def run_with_args(
     args = list(geekbench_args)
     if args and args[0] == "--":
         args = args[1:]
+    telemetry.emit("benchmark_handoff", "benchmark")
     os.execv(str(binary), [str(binary), *args])
     raise RuntimeError("execv returned")
 

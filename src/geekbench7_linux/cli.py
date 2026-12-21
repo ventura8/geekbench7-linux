@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import APP_NAME, PACKAGE
+from . import APP_NAME, PACKAGE, telemetry
 from .commands import WRAPPER_COMMANDS
 from .commands import run as run_cmd
 from .context import AppContext
@@ -120,7 +120,9 @@ def _main_wrapper(argv: list[str], prog: str) -> int:
         parser.print_help()
         return 2
     try:
-        return _dispatch(args)
+        if args.command == "telemetry":
+            return _dispatch(args)
+        return telemetry.observe(args.command, lambda: _dispatch(args))
     except Geekbench7LinuxError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return int(exc.exit_code)
@@ -138,7 +140,9 @@ def _main_benchmark(argv: list[str], prog: str) -> int:
     allow_root = "--allow-root" in flags
     try:
         _refuse_root(allow_root=allow_root)
-        return run_cmd.run_with_args(geekbench_args=list(rest), accept_eula=accept_eula)
+        return telemetry.observe(
+            "benchmark", lambda: run_cmd.run_with_args(geekbench_args=list(rest), accept_eula=accept_eula)
+        )
     except Geekbench7LinuxError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return int(exc.exit_code)

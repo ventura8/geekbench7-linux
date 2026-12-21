@@ -11,6 +11,7 @@ WRAPPER_COMMANDS: list[str] = [
     "uninstall",
     "desktop",
     "version",
+    "telemetry",
 ]
 
 # Backwards-compatible alias used by older imports/tests.
