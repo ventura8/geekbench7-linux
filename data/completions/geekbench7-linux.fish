@@ -7,3 +7,5 @@ complete -c geekbench7-linux -n __fish_use_subcommand -a uninstall -d 'Remove pe
 complete -c geekbench7-linux -n __fish_use_subcommand -a desktop -d 'Menu entry'
 complete -c geekbench7-linux -n __fish_use_subcommand -a version -d 'Wrapper version'
 complete -c geekbench7-linux -n '__fish_seen_subcommand_from desktop' -a 'install remove'
+complete -c geekbench7-linux -n __fish_use_subcommand -a telemetry -d 'Reporting status'
+complete -c geekbench7-linux -n '__fish_seen_subcommand_from telemetry' -l test -d 'Send verification events'

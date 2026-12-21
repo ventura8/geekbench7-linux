@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 
+from .. import telemetry
 from ..arch import detect_arch
 from ..context import AppContext
 from ..install import find_geekbench_binary, installed_info
@@ -29,6 +30,7 @@ def run(ctx: AppContext) -> int:
         status = f"missing: {exc}"
     payload = {
         "status": status,
+        "telemetry": telemetry.status(),
         "host_arch": arch,
         "pinned_version": pin.version,
         "pinned_url": pin.url,
