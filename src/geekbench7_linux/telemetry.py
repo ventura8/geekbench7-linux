@@ -26,7 +26,7 @@ from .version import get_version
 _PREFIX = "GB_TELEMETRY_"
 _COMMANDS = frozenset((*WRAPPER_COMMANDS, "benchmark", "verification"))
 _EVENTS = frozenset(("command_completed", "command_failed", "benchmark_handoff", "verification"))
-_HOST = re.compile(r"s[0-9]+\.[a-z0-9-]+\.betterstackdata\.com")
+_HOST = re.compile(r"s\d+\.[a-z0-9-]+\.betterstackdata\.com", re.ASCII)
 _BUDGET = 0.75
 
 
@@ -44,7 +44,7 @@ def _endpoint(value: str, *, dsn: bool = False) -> str:
     if dsn:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", parsed.username or ""):
             raise ValueError("missing ingestion key")
-        if not re.fullmatch(r"/[0-9]+", parsed.path):
+        if not re.fullmatch(r"/\d+", parsed.path, re.ASCII):
             raise ValueError("invalid application ID")
         return f"https://{parsed.hostname}/api{parsed.path}/envelope/"
     if parsed.username or parsed.path not in ("", "/"):
@@ -115,7 +115,7 @@ def _frames(exc: Exception) -> list[dict]:
 def _exception(exc: Exception) -> dict:
     # Class names can also contain arbitrary text in third-party code.
     name = type(exc).__name__
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,79}", name):
+    if not re.fullmatch(r"[A-Za-z_]\w{0,79}", name, re.ASCII):
         name = "Exception"
     return {
         "type": name,
@@ -189,6 +189,39 @@ def _level(exc: Exception | None, exit_code: int) -> str:
     return "error" if exc is not None or exit_code else "info"
 
 
+def _deliver(
+    result: dict[str, bool], event: str, command: str, duration_ms: int, exit_code: int, exc: Exception | None
+) -> None:
+    try:
+        arch = platform.machine().lower()
+        record = {
+            "dt": datetime.now(timezone.utc).isoformat(),
+            "event_id": uuid.uuid4().hex,
+            "service": "geekbench7-linux",
+            "release": "geekbench7-linux@" + get_version(),
+            "event": event,
+            "message": event,
+            "command": command,
+            "sample_rate": 1,
+            "level": _level(exc, exit_code),
+            "exit_code": exit_code,
+            "duration_ms": max(0, duration_ms),
+            "arch": arch if arch in ("x86_64", "aarch64", "riscv64") else "other",
+        }
+        if exc:
+            record["error_type"] = _exception(exc)["type"]
+        for destination, send in (
+            ("errors", lambda: exc is not None and _send_error(record, exc)),
+            ("analytics", lambda: _send_log(record)),
+        ):
+            try:
+                result[destination] = bool(send())
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def emit(
     event: str, command: str, *, duration_ms: int = 0, exit_code: int = 0, exc: Exception | None = None
 ) -> dict[str, bool]:
@@ -203,38 +236,13 @@ def emit(
     if not any(os.environ.get(_PREFIX + flag) == "1" for flag in ("ERRORS", "ANALYTICS")):
         return result
 
-    def deliver() -> None:
-        try:
-            arch = platform.machine().lower()
-            record = {
-                "dt": datetime.now(timezone.utc).isoformat(),
-                "event_id": uuid.uuid4().hex,
-                "service": "geekbench7-linux",
-                "release": "geekbench7-linux@" + get_version(),
-                "event": event,
-                "message": event,
-                "command": command,
-                "sample_rate": 1,
-                "level": _level(exc, exit_code),
-                "exit_code": exit_code,
-                "duration_ms": max(0, duration_ms),
-                "arch": arch if arch in ("x86_64", "aarch64", "riscv64") else "other",
-            }
-            if exc:
-                record["error_type"] = _exception(exc)["type"]
-            for destination, send in (
-                ("errors", lambda: exc is not None and _send_error(record, exc)),
-                ("analytics", lambda: _send_log(record)),
-            ):
-                try:
-                    result[destination] = bool(send())
-                except Exception:
-                    pass
-        except Exception:
-            pass
-
     try:
-        worker = threading.Thread(target=deliver, name="gb-telemetry", daemon=True)
+        worker = threading.Thread(
+            target=_deliver,
+            args=(result, event, command, duration_ms, exit_code, exc),
+            name="gb-telemetry",
+            daemon=True,
+        )
         worker.start()
         worker.join(_BUDGET)
     except Exception:
